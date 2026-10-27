@@ -20,7 +20,7 @@
   }
 
   /* ===================== Teacher view ===================== */
-  #teacherRoot { display: none; padding-bottom: 110px; }
+  #teacherRoot { display: none; padding-bottom: 120px; }
 
   #teacherRoot header {
     background: #06C755;
@@ -214,6 +214,8 @@
   .slotBtn.open { background: #06C755; border-color: #06C755; color: #fff; font-weight: 700; }
   .slotBtn.booked { background: #2e7dfa; border-color: #2e7dfa; color: #fff; font-weight: 700; cursor: default; }
   .slotBtn small { display: block; font-size: 10px; margin-top: 2px; }
+  /* 剛剛被改動、但還沒存檔的格子:畫一圈橘色虛線,老師一眼看得出哪幾格還沒存 */
+  .slotBtn.pending { outline: 2px dashed #f08c00; outline-offset: -3px; }
 
   #t_footer {
     text-align: center;
@@ -233,9 +235,15 @@
     display: none;
     z-index: 20;
     box-shadow: 0 -2px 8px rgba(0,0,0,.06);
+    transition: background .2s, border-color .2s;
+  }
+  /* 有未存檔變更時整條列都變成橘色警示,不只是一行小字 */
+  #t_saveBar.unsavedBar {
+    background: #fff7e8;
+    border-top: 2px solid #f0b429;
   }
   #t_saveHint { font-size: 11px; color: #888; margin-bottom: 6px; text-align: center; }
-  #t_saveHint.unsaved { color: #d17a00; font-weight: 700; }
+  #t_saveHint.unsaved { color: #b35c00; font-weight: 700; font-size: 12px; }
   #t_saveBtn {
     width: 100%;
     background: #06C755;
@@ -248,7 +256,12 @@
     cursor: pointer;
   }
   #t_saveBtn.clean { background: #9aa0a6; }
-  #t_saveBtn:disabled { background: #bbb; }
+  #t_saveBtn.unsavedBtn { background: #f08c00; animation: pulseSave 1.6s ease-in-out infinite; }
+  #t_saveBtn:disabled { background: #bbb; animation: none; }
+  @keyframes pulseSave {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(240,140,0,.55); }
+    50%      { box-shadow: 0 0 0 7px rgba(240,140,0,0); }
+  }
 
   #t_toast {
     position: fixed;
@@ -266,6 +279,43 @@
     text-align: center;
   }
   #t_toast.show { opacity: 1; }
+
+  /* 未存檔就想離開時跳出的提醒(自己畫的,不依賴瀏覽器的 beforeunload) */
+  #t_leaveMask {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,.45);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 60;
+    padding: 24px;
+  }
+  #t_leaveMask.show { display: flex; }
+  #t_leaveBox {
+    background: #fff;
+    border-radius: 14px;
+    padding: 20px;
+    max-width: 340px;
+    width: 100%;
+    text-align: center;
+    box-shadow: 0 10px 30px rgba(0,0,0,.25);
+  }
+  #t_leaveBox h3 { margin: 0 0 8px; font-size: 16px; color: #b35c00; }
+  #t_leaveBox p { margin: 0 0 16px; font-size: 13px; color: #555; line-height: 1.6; }
+  #t_leaveBox .acts { display: flex; flex-direction: column; gap: 8px; }
+  #t_leaveBox button {
+    width: 100%;
+    border: none;
+    border-radius: 10px;
+    padding: 12px;
+    font-size: 14px;
+    font-weight: 700;
+    font-family: inherit;
+    cursor: pointer;
+  }
+  #t_leaveSave { background: #06C755; color: #fff; }
+  #t_leaveStay { background: #f0f1f2; color: #555; }
 
   /* ===================== Admin view ===================== */
   #adminRoot { display: none; }
@@ -523,6 +573,18 @@
     <div id="t_footer"></div>
   </div>
 
+  <!-- 未存檔就想離開時的提醒視窗 -->
+  <div id="t_leaveMask">
+    <div id="t_leaveBox">
+      <h3>⚠️ You have unsaved changes</h3>
+      <p id="t_leaveMsg"></p>
+      <div class="acts">
+        <button id="t_leaveSave">Save now</button>
+        <button id="t_leaveStay">Keep editing</button>
+      </div>
+    </div>
+  </div>
+
   <div id="t_toast"></div>
 </div>
 
@@ -601,9 +663,6 @@
   // ==========================================================
   // >>>>>>>>>> 這裡是你唯一需要修改的地方 <<<<<<<<<<
   // ==========================================================
-  // LIFF_ID:LINE Developers Console 裡 LIFF App 的 ID
-  // GAS_EXEC_URL:Google Apps Script 部署成「網路應用程式」後拿到的網址
-  //              (格式類似 https://script.google.com/macros/s/xxxx/exec)
   // 以下三個值已經填好椰菲英文目前使用的設定,直接上傳即可,不用再修改。
   //
   // LIFF_ID             LINE Developers Console 裡 LIFF App 的 ID
@@ -615,6 +674,14 @@
   const LIFF_ID = '2009789905-1PJRkuCz';
   const GAS_EXEC_URL = 'https://script.google.com/macros/s/AKfycbxPw648Qh3CnNIGvkWF__I-A-d3Bci550hxUkV7bVRrrSatOX5hrtzUzsNM8QoesGpS/exec';
   const LEARNING_PORTAL_URL = 'https://liff.line.me/2008845693-L2SUJz8X';
+
+  // 老師改了課表但沒按 Save 時的保險機制
+  // ----------------------------------------------------------
+  // AUTO_SAVE_SECONDS
+  //   0  = 關閉自動存檔(老師一定要自己按 Save)
+  //   >0 = 老師最後一次點格子之後這麼多秒,系統自動幫他存檔
+  //        想開啟的話建議填 5。開啟後畫面會顯示 "Saved automatically"。
+  const AUTO_SAVE_SECONDS = 0;
   // ==========================================================
 
   // 排課參數的預設值(登入成功後會自動被 Code.gs 的 CONFIG 覆蓋,
@@ -771,6 +838,9 @@
     let template = []; // [{day, start, end, student}]
     let activeDay = 'Mon';
     let dirty = false;
+    let savedKeys = {};   // 上次存檔後的狀態,用來算「改了幾格」
+    let autoSaveTimer = null;
+    let saving = false;
 
     function pad(n) { return n < 10 ? '0' + n : '' + n; }
     function hhmm(m) { return pad(Math.floor(m / 60)) + ':' + pad(m % 60); }
@@ -790,6 +860,28 @@
 
     function countForDay(day) {
       return template.filter(function (s) { return s.day === day; }).length;
+    }
+
+    /** 目前畫面上的時段,整理成 { "Mon|14:00": true } 方便比對 */
+    function currentKeys() {
+      const map = {};
+      template.forEach(function (s) { map[s.day + '|' + s.start] = true; });
+      return map;
+    }
+
+    /** 跟上次存檔的狀態比,總共差了幾格(新增的 + 被拿掉的) */
+    function changedCount() {
+      const now = currentKeys();
+      let n = 0;
+      Object.keys(now).forEach(function (k) { if (!savedKeys[k]) n++; });
+      Object.keys(savedKeys).forEach(function (k) { if (!now[k]) n++; });
+      return n;
+    }
+
+    /** 這一格跟上次存檔時不一樣嗎(用來畫橘色虛線) */
+    function isPending(day, startStr) {
+      const k = day + '|' + startStr;
+      return !!findSlot(day, startStr) !== !!savedKeys[k];
     }
 
     function showToast(msg) {
@@ -824,6 +916,7 @@
             return;
           }
           template = res.template || [];
+          savedKeys = currentKeys(); // 這就是「已存檔」的基準
           dirty = false;
           document.getElementById('t_status').style.display = 'none';
           document.getElementById('t_app').style.display = 'block';
@@ -837,7 +930,18 @@
 
     document.getElementById('t_portalBtn').addEventListener('click', function (e) {
       e.preventDefault();
-      // 在 LINE 裡用 LIFF 開新視窗,關掉之後還能回到這個排課頁面
+      // 還沒存檔就要去別的頁面,先提醒一次(這個頁面會留在背景,資料不會不見,
+      // 但老師常常就這樣忘記回來按 Save,所以還是擋一下)
+      if (dirty) {
+        openLeaveDialog(function () {
+          openPortal();
+        });
+        return;
+      }
+      openPortal();
+    });
+
+    function openPortal() {
       try {
         if (typeof liff !== 'undefined' && liff.openWindow) {
           liff.openWindow({ url: LEARNING_PORTAL_URL, external: false });
@@ -845,7 +949,7 @@
         }
       } catch (err) { /* 不在 LINE 環境就用下面的方式開 */ }
       window.open(LEARNING_PORTAL_URL, '_blank');
-    });
+    }
 
     function renderEmail(email) {
       document.getElementById('t_emailInput').value = email;
@@ -901,8 +1005,18 @@
       } else {
         template.push({ day: day, start: startStr, end: endStr, student: null });
       }
-      dirty = true;
+      dirty = changedCount() > 0; // 改回原狀時會自動變回「已存檔」
       renderAll();
+      scheduleAutoSave();
+    }
+
+    /** 開啟自動存檔時,老師停手幾秒後自動幫他存 */
+    function scheduleAutoSave() {
+      if (!AUTO_SAVE_SECONDS || AUTO_SAVE_SECONDS <= 0) return;
+      if (autoSaveTimer) clearTimeout(autoSaveTimer);
+      autoSaveTimer = setTimeout(function () {
+        if (dirty && !saving) doSave({ silent: true });
+      }, AUTO_SAVE_SECONDS * 1000);
     }
 
     function renderDayTabs() {
@@ -937,14 +1051,18 @@
         } else {
           btn.textContent = slotLabel(m);
         }
+        // 這一格跟上次存檔不一樣 → 加一圈橘色虛線
+        if (isPending(activeDay, startStr)) btn.classList.add('pending');
+
         btn.addEventListener('click', function () { toggleSlot(activeDay, startStr, endStr); });
         grid.appendChild(btn);
       });
     }
 
     /**
-     * 儲存列永遠留在畫面上,只是依「有沒有未存檔的變更」改變外觀:
-     * 有變更 -> 綠色按鈕 + 橘色提示;沒變更 -> 灰色按鈕 + 已儲存提示。
+     * 儲存列永遠留在畫面上,依「有沒有未存檔的變更」改變外觀:
+     *   有變更 → 整條列變橘色 + 按鈕橘色會呼吸 + 直接寫出改了幾格
+     *   沒變更 → 灰色按鈕 + "All changes saved"
      * (按鈕不會鎖住,老師隨時可以再按一次存檔,不會覺得系統壞掉)
      */
     function updateSaveBar() {
@@ -952,12 +1070,21 @@
       const btn = document.getElementById('t_saveBtn');
       const hint = document.getElementById('t_saveHint');
       bar.style.display = 'block';
-      if (dirty) {
+      if (saving) return; // 存檔進行中的文字由 doSave 控制
+
+      const n = changedCount();
+      if (dirty && n > 0) {
+        bar.classList.add('unsavedBar');
         btn.classList.remove('clean');
+        btn.classList.add('unsavedBtn');
+        btn.textContent = 'Save ' + n + ' change' + (n === 1 ? '' : 's');
         hint.className = 'unsaved';
-        hint.textContent = 'You have unsaved changes';
+        hint.textContent = '⚠️ Not saved yet — tap the button below';
       } else {
+        bar.classList.remove('unsavedBar');
+        btn.classList.remove('unsavedBtn');
         btn.classList.add('clean');
+        btn.textContent = 'Save Weekly Schedule';
         hint.className = '';
         hint.textContent = 'All changes saved';
       }
@@ -969,29 +1096,102 @@
       });
     }
 
-    document.getElementById('t_saveBtn').addEventListener('click', function () {
+    // ------------------------------------------------------
+    // 存檔
+    // ------------------------------------------------------
+    function doSave(opts) {
+      opts = opts || {};
+      if (saving) return Promise.resolve(false);
+      saving = true;
+      if (autoSaveTimer) { clearTimeout(autoSaveTimer); autoSaveTimer = null; }
+
       const btn = document.getElementById('t_saveBtn');
       btn.disabled = true;
       btn.textContent = 'Saving...';
 
       const slots = template.map(function (s) { return { day: s.day, start: s.start, end: s.end }; });
 
-      callApi('saveWeeklyTemplate', { idToken: idToken, slots: slots })
+      return callApi('saveWeeklyTemplate', { idToken: idToken, slots: slots })
         .then(function (res) {
+          saving = false;
           btn.disabled = false;
-          btn.textContent = 'Save Weekly Schedule';
           if (res && res.ok) {
-            showToast('Saved! This schedule now applies to every week.');
+            savedKeys = currentKeys();
+            dirty = false;
+            showToast(opts.silent
+              ? 'Saved automatically.'
+              : 'Saved! This schedule now applies to every week.');
             loadData(); // 重新載入,順便拿到最新的行事曆比對結果
-          } else {
-            showToast('Save failed, please try again.');
+            return true;
           }
+          updateSaveBar();
+          showToast('Save failed, please try again.');
+          return false;
         })
         .catch(function (err) {
+          saving = false;
           btn.disabled = false;
-          btn.textContent = 'Save Weekly Schedule';
+          updateSaveBar();
           showToast('Save failed: ' + err.message);
+          return false;
         });
+    }
+
+    document.getElementById('t_saveBtn').addEventListener('click', function () { doSave(); });
+
+    // ------------------------------------------------------
+    // 「還沒存檔就要離開」的提醒
+    // ------------------------------------------------------
+    let leaveThen = null; // 按下 Save now 並存檔成功後,要接著做的事
+
+    function openLeaveDialog(thenFn) {
+      leaveThen = thenFn || null;
+      const n = changedCount();
+      document.getElementById('t_leaveMsg').textContent =
+        'You changed ' + n + ' time slot' + (n === 1 ? '' : 's') +
+        ' but have not saved yet. If you leave now, the change will be lost and your schedule will stay as it was.';
+      document.getElementById('t_leaveMask').classList.add('show');
+    }
+
+    function closeLeaveDialog() {
+      document.getElementById('t_leaveMask').classList.remove('show');
+    }
+
+    document.getElementById('t_leaveSave').addEventListener('click', function () {
+      closeLeaveDialog();
+      const next = leaveThen;
+      leaveThen = null;
+      doSave().then(function (ok) {
+        if (ok && next) next();
+      });
+    });
+
+    document.getElementById('t_leaveStay').addEventListener('click', function () {
+      leaveThen = null;
+      closeLeaveDialog();
+    });
+
+    /**
+     * 關閉分頁 / 按上一頁時的瀏覽器原生提醒。
+     * 注意:LINE 內建瀏覽器不一定支援這個事件,所以它只是「多一層保險」,
+     * 真正的防線是上面那條橘色的儲存列和格子上的虛線。
+     */
+    window.addEventListener('beforeunload', function (e) {
+      if (!dirty) return;
+      e.preventDefault();
+      e.returnValue = '';
+      return '';
+    });
+
+    /**
+     * 頁面被切到背景(關掉、切到別的 App、鎖螢幕)時,如果還有沒存的變更,
+     * 回到頁面時立刻跳出提醒。LINE 內建瀏覽器對 beforeunload 支援不穩,
+     * 但 visibilitychange 幾乎都會觸發,所以這是比較可靠的那一層。
+     */
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible' && dirty && !saving) {
+        openLeaveDialog(null);
+      }
     });
 
     return { init: init };
@@ -1006,7 +1206,7 @@
     const DAY_KEYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
     let idToken = null;
     let currentLang = 'zh';
-    let currentView = 'openSlots'; // 'openSlots' | 'teachers'
+    let currentView = 'openSlots'; // 'openSlots' | 'byTime' | 'teachers'
 
     let lastTeachersOverview = null; // getAdminWeeklyOverview 的 teachers[]
     let activeTeacherId = null;
