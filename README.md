@@ -128,65 +128,122 @@
   }
   .gridLegend span { display: inline-flex; align-items: center; gap: 4px; }
 
-  /* 整週表格(管理後台用):時間為列、星期為欄,跟 Google 試算表的課表分頁一樣 */
-  .weekWrap {
-    max-height: 70vh;
-    overflow: auto;
-    -webkit-overflow-scrolling: touch;
+  /* ===========================================================
+     整週表格(管理後台用):時間為列、星期為欄
+     -----------------------------------------------------------
+     注意:這裡「不使用」position: sticky,也不用 <table>。
+     LINE 內建瀏覽器對表格儲存格的 sticky 支援不完整,往右捲之後
+     時間欄會整欄消失(變成空白),所以改成三塊各自獨立的結構:
+
+        ┌──────────┬───────────────────────────┐
+        │  時間     │  週一 週二 ... (跟著下面一起左右捲) │ ← 標題列,永遠在
+        ├──────────┼───────────────────────────┤
+        │ 9:00 AM  │ [格子][格子][格子] ...       │ ← 這一整塊一起上下捲
+        │ 9:30 AM  │ ...                        │   右邊那塊可以左右捲
+        └──────────┴───────────────────────────┘
+
+     時間欄跟星期格子是分開的兩個區塊,左右捲動只動右邊,
+     所以時間永遠看得到,不依賴任何瀏覽器的進階特性。
+     標題列的左右位置用 JS 跟內容同步(bindWeekScroll)。
+     =========================================================== */
+  .weekFrame {
+    --rowH: 32px;
+    --headH: 34px;
+    --timeW: 66px;
+    --dayW: 74px;
     border: 1px solid #e6e6e6;
     border-radius: 10px;
     background: #fff;
+    overflow: hidden;
   }
-  table.weekTable {
-    border-collapse: separate;
-    border-spacing: 0;
-    /* 固定欄寬,學生名字太長時會自動換行,不會把欄位撐寬 */
-    table-layout: fixed;
-    width: 100%;
-    min-width: 540px;
-    font-size: 11px;
-  }
-  table.weekTable th, table.weekTable td {
-    border-right: 1px solid #eee;
-    border-bottom: 1px solid #eee;
-    padding: 0;
-  }
-  table.weekTable thead th {
-    position: sticky;
-    top: 0;
-    z-index: 3;
-    background: #222;
+  .weekHead { display: flex; background: #222; }
+  .weekHead .timeHeadCell {
+    flex: 0 0 var(--timeW);
+    height: var(--headH);
+    display: flex;
+    align-items: center;
+    justify-content: center;
     color: #fff;
+    font-size: 11px;
     font-weight: 700;
-    padding: 7px 4px;
-    text-align: center;
-    width: 68px;
   }
-  table.weekTable thead th.timeHead { left: 0; z-index: 4; width: 64px; }
-  table.weekTable td.timeCell {
-    position: sticky;
-    left: 0;
-    z-index: 2;
-    background: #f5f6f7;
-    color: #444;
-    font-weight: 600;
+  .weekHead .headScroll {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;           /* 由 JS 跟著內容同步捲動位置 */
+  }
+  .weekBodyWrap {
+    display: flex;
+    /* flex-start:讓兩邊各自長成內容的高度,不要被容器拉成一樣高,
+       否則右邊的格子區會被裁掉(上下捲到一半就沒有格子了) */
+    align-items: flex-start;
+    max-height: 58vh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .weekBodyWrap .timeCol { flex: 0 0 var(--timeW); }
+  .weekBodyWrap .bodyScroll {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+  }
+  .timeCell {
+    height: var(--rowH);
+    display: flex;
+    align-items: center;
+    justify-content: center;
     font-size: 10px;
-    padding: 5px 4px;
+    font-weight: 600;
+    color: #444;
+    background: #f5f6f7;
+    border-bottom: 1px solid #ececec;
+    border-right: 1px solid #e0e0e0;
     white-space: nowrap;
   }
-  table.weekTable td.cell {
-    height: 30px;
-    font-size: 10.5px;
+  .dayRowHead, .dayGrid {
+    display: grid;
+    grid-template-columns: repeat(7, var(--dayW));
+    width: max-content;
+  }
+  .dayRowHead > div {
+    height: var(--headH);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1.15;
+    border-left: 1px solid #3a3a3a;
+  }
+  .dayRowHead > div b { font-size: 11px; }
+  .dayRowHead > div span { font-size: 9px; opacity: .75; font-weight: 600; }
+  /* 今天那一欄標成綠色,一眼看得出表格是從今天開始排的 */
+  .dayRowHead > div.todayCol { background: #06913c; }
+  .dayRowHead > div.todayCol span { opacity: 1; }
+  .dayGrid { grid-auto-rows: var(--rowH); }
+  .dayGrid > div {
+    display: flex;
+    align-items: center;
+    justify-content: center;
     text-align: center;
-    vertical-align: middle;
-    padding: 4px 3px;
-    line-height: 1.25;
+    font-size: 10px;
+    line-height: 1.15;
+    padding: 2px 3px;
+    overflow: hidden;
+    border-bottom: 1px solid #ececec;
+    border-left: 1px solid #ececec;
     word-break: break-word;
   }
-  table.weekTable td.cell.booked { background: #e8effe; color: #123a7a; font-weight: 600; }
-  table.weekTable td.cell.open { background: #e6f9ee; color: #06913c; font-weight: 600; }
-  table.weekTable td.cell.empty { background: #fff; }
-  table.weekTable tr.hourStart td, table.weekTable tr.hourStart th { border-top: 1px solid #dcdcdc; }
+  .dayGrid > div.booked { background: #e8effe; color: #123a7a; font-weight: 600; }
+  .dayGrid > div.open { background: #e6f9ee; color: #06913c; font-weight: 700; }
+  .dayGrid > div.empty { background: #fff; }
+  /* 每個整點畫一條比較深的線,上下捲動時比較好對位 */
+  .timeCell.hourTop, .dayGrid > div.hourTop { border-top: 1px solid #d8d8d8; }
+  .weekHint { font-size: 10px; color: #aaa; margin: 6px 0 0; }
 
   #t_legend {
     display: flex;
@@ -689,6 +746,19 @@
   const CONFIG = { SLOT_START_HOUR: 9, SLOT_END_HOUR: 23, SLOT_MINUTES: 30 };
 
   /**
+   * 表格的欄位順序:從「今天」起算 7 天,所以第一欄永遠是今天。
+   * 登入後會被後端回傳的 role.days 覆蓋(裡面帶日期,例如 12/20 週日)。
+   * 午夜過後後端就會回傳往前滾一天的清單,不需要前端自己算。
+   */
+  let DAYS = [
+    { key: 'Mon', date: '', zh: '週一' }, { key: 'Tue', date: '', zh: '週二' },
+    { key: 'Wed', date: '', zh: '週三' }, { key: 'Thu', date: '', zh: '週四' },
+    { key: 'Fri', date: '', zh: '週五' }, { key: 'Sat', date: '', zh: '週六' },
+    { key: 'Sun', date: '', zh: '週日' }
+  ];
+  let RANGE_LABEL = '';   // 例:"12/20–12/26"
+
+  /**
    * 呼叫 Google Apps Script 後端。
    *
    * 重要:body 用 JSON.stringify 送出,但「不要」自己加
@@ -806,6 +876,8 @@
       if (!role) return; // redirecting to login
       document.getElementById('bootStatus').style.display = 'none';
       if (role.config) Object.assign(CONFIG, role.config);
+      if (role.days && role.days.length === 7) DAYS = role.days;
+      if (role.rangeLabel) RANGE_LABEL = role.rangeLabel;
 
       if (role.ok && role.isAdmin) {
         document.getElementById('adminRoot').style.display = 'block';
@@ -836,7 +908,7 @@
     const DAY_KEYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
     let idToken = null;
     let template = []; // [{day, start, end, student}]
-    let activeDay = 'Mon';
+    let activeDay = 'Mon';  // 載入後會改成「今天」
     let dirty = false;
     let savedKeys = {};   // 上次存檔後的狀態,用來算「改了幾格」
     let autoSaveTimer = null;
@@ -916,6 +988,9 @@
             return;
           }
           template = res.template || [];
+          if (res.days && res.days.length === 7) DAYS = res.days;
+          // 預設停在今天那一天
+          if (DAYS[0] && DAYS[0].date && !dirty) activeDay = DAYS[0].key;
           savedKeys = currentKeys(); // 這就是「已存檔」的基準
           dirty = false;
           document.getElementById('t_status').style.display = 'none';
@@ -1022,11 +1097,14 @@
     function renderDayTabs() {
       const wrap = document.getElementById('t_dayTabs');
       wrap.innerHTML = '';
-      DAY_KEYS.forEach(function (k) {
+      // 從今天開始排,第一個標籤就是今天
+      DAYS.forEach(function (d) {
+        const k = d.key;
         const cnt = countForDay(k);
         const tab = document.createElement('div');
         tab.className = 'dayTab' + (k === activeDay ? ' active' : '') + (cnt > 0 ? ' hasSlots' : '');
-        tab.innerHTML = k + (cnt > 0 ? '<span class="cnt">' + cnt + '</span>' : '');
+        tab.innerHTML = k + (d.date ? '<span class="cnt" style="color:inherit;opacity:.7;">' + d.date + '</span>' : '') +
+          (cnt > 0 ? '<span class="cnt">' + cnt + '</span>' : '');
         tab.addEventListener('click', function () { activeDay = k; renderAll(); });
         wrap.appendChild(tab);
       });
@@ -1250,6 +1328,8 @@
         legendBooked: '已有學生',
         legendOpen: '空堂(可安排)',
         legendNone: '未排課',
+        scrollHint: '← 左右滑動看後面幾天(時間欄會固定在左邊)',
+        rangeLabel: '資料範圍: ',
         colName: '姓名',
         colLineId: 'LINE ID',
         colEmail: 'Email',
@@ -1299,6 +1379,8 @@
         legendBooked: 'Booked',
         legendOpen: 'Open (bookable)',
         legendNone: 'Not scheduled',
+        scrollHint: '← Swipe sideways for the later days (the time column stays put)',
+        rangeLabel: 'Range: ',
         colName: 'Name',
         colLineId: 'LINE ID',
         colEmail: 'Email',
@@ -1421,12 +1503,20 @@
             return;
           }
           lastTeachersOverview = res.teachers || [];
+          if (res.days && res.days.length === 7) {
+            DAYS = res.days;
+            // 「時段找老師」預設停在今天
+            if (!timeDayTouched) timeActiveDay = DAYS[0].key;
+          }
+          if (res.rangeLabel) RANGE_LABEL = res.rangeLabel;
           if (!activeTeacherId && lastTeachersOverview.length) activeTeacherId = lastTeachersOverview[0].lineUserId;
           document.getElementById('a_openStatus').style.display = 'none';
           document.getElementById('a_openApp').style.display = 'block';
           // 顯示資料實際產生的時間(可能來自 2 分鐘內的快取),而不是畫面繪製時間
           const generated = res.generatedAt ? new Date(res.generatedAt) : new Date();
-          document.getElementById('a_openLastUpdated').textContent = t('lastUpdated') + generated.toLocaleString();
+          document.getElementById('a_openLastUpdated').textContent =
+            t('lastUpdated') + generated.toLocaleString() +
+            (RANGE_LABEL ? '　' + t('rangeLabel') + RANGE_LABEL : '');
           renderFolderTabs();
           renderFolderPanel();
           renderByTime();
@@ -1499,52 +1589,92 @@
         '<span><i class="dot" style="background:#06C755;"></i>' + escapeHtml(t('legendOpen')) + '</span>' +
         '<span><i class="dot" style="background:#fff;border:1px solid #ddd;"></i>' + escapeHtml(t('legendNone')) + '</span>' +
         '</div>';
-      html += weekTableHtml(tc.template || []);
+      html += weekGridHtml(tc.template || []);
+      html += '<div class="weekHint">' + escapeHtml(t('scrollHint')) + '</div>';
 
       panel.innerHTML = html;
+      bindWeekScroll(panel);
     }
 
     /**
-     * 把一位老師的固定課表畫成「時間 x 星期」的表格,
-     * 呈現方式跟 Google 試算表的「課表-老師名」分頁一致:
+     * 把一位老師的固定課表畫成「時間 × 星期」的表格。
+     *
+     * 結構上刻意拆成三塊(標題列、時間欄、星期格子),而不是用一個 <table>:
+     * LINE 內建瀏覽器對表格儲存格的 position: sticky 支援不完整,往右捲之後
+     * 時間欄會整欄變成空白。拆開之後,左右捲動只會動到右邊的格子,
+     * 時間欄跟標題列是獨立的區塊,永遠看得到。
+     *
      *   藍底 = 已經有學生(格子裡是學生姓名)
      *   綠底 = 空堂,可以安排新學生
      *   白底 = 這個時段老師沒有排課
      */
-    function weekTableHtml(template) {
+    function weekGridHtml(template) {
       const map = {};
       template.forEach(function (s) { map[s.day + '|' + s.start] = s; });
 
-      let html = '<div class="weekWrap"><table class="weekTable"><thead><tr>';
-      html += '<th class="timeHead">' + escapeHtml(t('timeCol')) + '</th>';
-      DAY_KEYS.forEach(function (k) { html += '<th>' + escapeHtml(t('dayShort')[k]) + '</th>'; });
-      html += '</tr></thead><tbody>';
+      // 標題列:左邊「時間」+ 右邊七天(右邊這塊會跟著內容一起左右捲)
+      let head = '<div class="weekHead">' +
+        '<div class="timeHeadCell">' + escapeHtml(t('timeCol')) + '</div>' +
+        '<div class="headScroll"><div class="dayRowHead">';
+      DAYS.forEach(function (d) {
+        // 標題寫「12/20」+「週日」兩行,今天那一欄加一個點標出來
+        const name = currentLang === 'zh' ? (d.zh || t('dayShort')[d.key]) : d.key;
+        head += '<div' + (d.isToday ? ' class="todayCol"' : '') + '>' +
+          (d.date ? '<b>' + escapeHtml(d.date) + '</b>' : '') +
+          '<span>' + escapeHtml(name) + '</span></div>';
+      });
+      head += '</div></div></div>';
+
+      // 內容:左邊時間欄 + 右邊格子(兩邊列高相同,所以會對齊)
+      let times = '<div class="timeCol">';
+      let cells = '<div class="dayGrid">';
 
       slotStartList().forEach(function (m) {
         const startStr = minToHhmm(m);
-        html += '<tr' + (m % 60 === 0 ? ' class="hourStart"' : '') + '>';
-        // 手機畫面窄,只顯示開始時間(每一格固定是一個時段)
-        html += '<td class="timeCell">' + timeLabel12(startStr) + '</td>';
-        DAY_KEYS.forEach(function (k) {
+        const hourTop = (m % 60 === 0) ? ' hourTop' : '';
+        // 手機畫面窄,時間欄只顯示開始時間(每一格固定是一個時段)
+        times += '<div class="timeCell' + hourTop + '">' + timeLabel12(startStr) + '</div>';
+
+        DAYS.forEach(function (d) {
+          const k = d.key;
           const s = map[k + '|' + startStr];
-          let cls = 'cell empty';
+          let cls = 'empty';
           let txt = '';
           if (s && s.student) {
-            cls = 'cell booked';
+            cls = 'booked';
             txt = escapeHtml(s.student);
           } else if (s) {
-            cls = 'cell open';
+            cls = 'open';
             txt = escapeHtml(t('gridOpen'));
           }
-          html += '<td class="' + cls + '">' + txt + '</td>';
+          cells += '<div class="' + cls + hourTop + '">' + txt + '</div>';
         });
-        html += '</tr>';
       });
-      return html + '</tbody></table></div>';
+
+      times += '</div>';
+      cells += '</div>';
+
+      return '<div class="weekFrame">' + head +
+        '<div class="weekBodyWrap">' + times + '<div class="bodyScroll">' + cells + '</div></div>' +
+        '</div>';
+    }
+
+    /**
+     * 讓標題列(週一～週日)跟著下面的格子一起左右捲動。
+     * 每次重畫表格之後都要再呼叫一次,因為裡面的元素是新的。
+     */
+    function bindWeekScroll(root) {
+      const body = root.querySelector('.bodyScroll');
+      const head = root.querySelector('.headScroll');
+      if (!body || !head) return;
+      body.addEventListener('scroll', function () {
+        head.scrollLeft = body.scrollLeft;
+      });
     }
 
     // ---------------- 時段找老師(把同一份資料改用「時間」的角度切) ----------------
-    let timeActiveDay = 'Mon';
+    let timeActiveDay = 'Mon';  // 載入資料後會改成今天
+    let timeDayTouched = false; // 使用者自己點過星期標籤之後就不要再自動跳回今天
 
     function slotStartList() {
       const out = [];
@@ -1583,12 +1713,15 @@
       // 星期標籤(顯示每天有幾個時段還排得進新學生)
       const tabs = document.getElementById('a_timeDayTabs');
       tabs.innerHTML = '';
-      DAY_KEYS.forEach(function (k) {
+      DAYS.forEach(function (d) {
+        const k = d.key;
         const cnt = openSlotCountForDay(k);
         const tab = document.createElement('div');
         tab.className = 'dayTab' + (k === timeActiveDay ? ' active' : '') + (cnt > 0 ? ' hasSlots' : '');
-        tab.innerHTML = t('dayShort')[k] + (cnt > 0 ? '<span class="cnt">' + t('timeDayCnt')(cnt) + '</span>' : '');
-        tab.addEventListener('click', function () { timeActiveDay = k; renderByTime(); });
+        const name = currentLang === 'zh' ? (d.zh || t('dayShort')[k]) : k;
+        tab.innerHTML = (d.date ? d.date + ' ' : '') + name +
+          (cnt > 0 ? '<span class="cnt">' + t('timeDayCnt')(cnt) + '</span>' : '');
+        tab.addEventListener('click', function () { timeActiveDay = k; timeDayTouched = true; renderByTime(); });
         tabs.appendChild(tab);
       });
 
@@ -1614,7 +1747,10 @@
         list.appendChild(row);
       });
 
-      document.getElementById('a_timeTitle').textContent = t('timeTitle')(t('dayShort')[timeActiveDay]);
+      const activeDayInfo = DAYS.filter(function (d) { return d.key === timeActiveDay; })[0];
+      const activeLabel = (activeDayInfo && activeDayInfo.date ? activeDayInfo.date + ' ' : '') +
+        (currentLang === 'zh' && activeDayInfo && activeDayInfo.zh ? activeDayInfo.zh : t('dayShort')[timeActiveDay]);
+      document.getElementById('a_timeTitle').textContent = t('timeTitle')(activeLabel);
       document.getElementById('a_timeSub').textContent = t('timeSub')(shown);
       if (!shown) {
         list.innerHTML = '<div class="emptyState">' + t('noOpenThisDay') + '</div>';
